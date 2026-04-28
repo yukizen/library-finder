@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>近くの図書館を探す</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Hiragino Sans', 'Meiryo', sans-serif;
+      background: #f0f4f8;
+      color: #2d3748;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, #2b6cb0, #3182ce);
+      color: white;
+      padding: 20px 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+
+    header h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    header p {
+      font-size: 0.8rem;
+      opacity: 0.8;
+      margin-top: 4px;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px 16px;
+    }
+
+    /* タブ */
+    .tabs {
+      display: flex;
+      background: white;
+      border-radius: 12px;
+      padding: 4px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      background: transparent;
+      border-radius: 9px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #718096;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      background: #2b6cb0;
+      color: white;
+      box-shadow: 0 2px 6px rgba(43,108,176,0.35);
+    }
+
+    /* 検索パネル */
+    .search-panel {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+      margin-bottom: 16px;
+    }
+
+    .search-panel.hidden { display: none; }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #2b6cb0;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 20px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    .btn-primary:hover { background: #2c5282; }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-primary:disabled { background: #a0aec0; cursor: not-allowed; }
+
+    .location-hint {
+      font-size: 0.8rem;
+      color: #718096;
+      margin-top: 8px;
+    }
+
+    .field-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .field-row label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #4a5568;
+      margin-bottom: 5px;
+    }
+
+    .field-row > div { flex: 1; }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+      font-family: inherit;
+    }
+
+    input[type="text"]:focus { border-color: #3182ce; box-shadow: 0 0 0 3px rgba(49,130,206,0.15); }
+
+    /* ステータス */
+    .status-bar {
+      background: #ebf8ff;
+      border: 1px solid #bee3f8;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.85rem;
+      color: #2b6cb0;
+      margin-bottom: 12px;
+      display: none;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-bar.show { display: flex; }
+    .status-bar.error { background: #fff5f5; border-color: #fed7d7; color: #c53030; }
+
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* 図書館リスト */
+    #lib-count {
+      font-size: 0.85rem;
+      color: #718096;
+      margin-bottom: 10px;
+      display: none;
+    }
+
+    .lib-grid { display: flex; flex-direction: column; gap: 10px; }
+
+    .lib-card {
+      background: white;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      transition: box-shadow 0.2s;
+    }
+
+    .lib-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.12); }
+
+    .lib-info { flex: 1; min-width: 0; }
+
+    .lib-name {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #2d3748;
+      margin-bottom: 4px;
+    }
+
+    .lib-meta {
+      font-size: 0.78rem;
+      color: #718096;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .lib-meta span { display: flex; align-items: center; gap: 3px; }
+
+    .lib-distance {
+      display: inline-block;
+      background: #ebf8ff;
+      color: #2b6cb0;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 20px;
+      margin-bottom: 6px;
+    }
+
+    .btn-check {
+      flex-shrink: 0;
+      background: #f7fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #2b6cb0;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .btn-check:hover { background: #ebf8ff; border-color: #bee3f8; }
+
+    /* モーダル */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-overlay.show { display: flex; }
+
+    .modal {
+      background: white;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 480px;
+      padding: 24px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+    }
+
+    .modal h2 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .modal-lib-name {
+      font-size: 0.82rem;
+      color: #718096;
+      margin-bottom: 16px;
+    }
+
+    .isbn-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .isbn-row input { flex: 1; }
+
+    .btn-search {
+      background: #2b6cb0;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s;
+    }
+
+    .btn-search:hover { background: #2c5282; }
+    .btn-search:disabled { background: #a0aec0; cursor: not-allowed; }
+
+    #check-result { min-height: 40px; }
+
+    .result-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid #f0f4f8;
+      font-size: 0.88rem;
+    }
+
+    .result-row:last-child { border-bottom: none; }
+
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 20px;
+    }
+
+    .badge-ok { background: #c6f6d5; color: #276749; }
+    .badge-mid { background: #fefcbf; color: #744210; }
+    .badge-ng { background: #fed7d7; color: #c53030; }
+    .badge-grey { background: #e2e8f0; color: #4a5568; }
+
+    .modal-footer {
+      margin-top: 16px;
+      text-align: right;
+    }
+
+    .btn-close {
+      background: #f7fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      color: #4a5568;
+    }
+
+    .btn-close:hover { background: #edf2f7; }
+
+    /* レスポンシブ */
+    @media (max-width: 480px) {
+      .field-row { flex-direction: column; }
+      .lib-card { flex-direction: column; }
+      .btn-check { align-self: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📚 近くの図書館を探す</h1>
+  <p>カーリルAPIを使用した図書館検索アプリ</p>
+</header>
+
+<div class="container">
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="geo">📍 現在地で探す</button>
+    <button class="tab-btn" data-tab="addr">🗾 地名で探す</button>
+  </div>
+
+  <!-- 現在地タブ -->
+  <div id="panel-geo" class="search-panel">
+    <button id="btn-geo" class="btn-primary">
+      <span>📍</span> 現在地を取得して検索
+    </button>
+    <p class="location-hint">位置情報の許可が必要です。</p>
+  </div>
+
+  <!-- 地名タブ -->
+  <div id="panel-addr" class="search-panel hidden">
+    <div class="field-row">
+      <div>
+        <label>都道府県</label>
+        <input type="text" id="input-pref" placeholder="例: 東京都">
+      </div>
+      <div>
+        <label>市区町村（任意）</label>
+        <input type="text" id="input-city" placeholder="例: 渋谷区">
+      </div>
+    </div>
+    <button id="btn-addr" class="btn-primary">
+      <span>🔍</span> 検索
+    </button>
+  </div>
+
+  <div id="status-bar" class="status-bar">
+    <div class="spinner"></div>
+    <span id="status-text"></span>
+  </div>
+
+  <div id="lib-count"></div>
+  <div id="lib-grid" class="lib-grid"></div>
+
+</div>
+
+<!-- 蔵書確認モーダル -->
+<div id="modal" class="modal-overlay">
+  <div class="modal">
+    <h2>📖 蔵書・貸出状況の確認</h2>
+    <div id="modal-lib-name" class="modal-lib-name"></div>
+    <div class="isbn-row">
+      <input type="text" id="input-isbn" placeholder="ISBN（例: 9784101010014）">
+      <button id="btn-check-isbn" class="btn-search">確認</button>
+    </div>
+    <div id="check-result"></div>
+    <div class="modal-footer">
+      <button id="btn-modal-close" class="btn-close">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const APPKEY = 'abe3cc56710479343f56f07a3fd0931b';
+let selectedLib = null;
+let pollingTimer = null;
+
+// ---- JSONP ----
+function jsonp(url, cb) {
+  const id = '_calil_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+  let script;
+  window[id] = function(data) {
+    delete window[id];
+    if (script && script.parentNode) script.parentNode.removeChild(script);
+    cb(null, data);
+  };
+  script = document.createElement('script');
+  script.onerror = function() {
+    delete window[id];
+    if (script.parentNode) script.parentNode.removeChild(script);
+    cb(new Error('Network error'));
+  };
+  script.src = url + '&callback=' + id;
+  document.head.appendChild(script);
+}
+
+// ---- UI ヘルパー ----
+function setStatus(msg, isError) {
+  const bar = document.getElementById('status-bar');
+  const txt = document.getElementById('status-text');
+  if (!msg) { bar.classList.remove('show', 'error'); return; }
+  bar.classList.add('show');
+  bar.classList.toggle('error', !!isError);
+  txt.textContent = msg;
+}
+
+function renderLibraries(libs) {
+  const grid = document.getElementById('lib-grid');
+  const count = document.getElementById('lib-count');
+  grid.innerHTML = '';
+
+  if (!libs || libs.length === 0) {
+    count.style.display = 'none';
+    grid.innerHTML = '<div style="text-align:center;padding:32px;color:#718096;">図書館が見つかりませんでした</div>';
+    return;
+  }
+
+  count.style.display = 'block';
+  count.textContent = libs.length + ' 件の図書館が見つかりました';
+
+  libs.forEach(lib => {
+    const card = document.createElement('div');
+    card.className = 'lib-card';
+
+    const distHtml = lib.distance
+      ? `<span class="lib-distance">📍 ${parseFloat(lib.distance).toFixed(1)} km</span>`
+      : '';
+
+    card.innerHTML = `
+      <div class="lib-info">
+        ${distHtml}
+        <div class="lib-name">${esc(lib.formal || lib.short || lib.systemname)}</div>
+        <div class="lib-meta">
+          ${lib.address ? `<span>🏠 ${esc(lib.address)}</span>` : ''}
+          ${lib.tel ? `<span>📞 ${esc(lib.tel)}</span>` : ''}
+        </div>
+      </div>
+      <button class="btn-check">蔵書確認</button>
+    `;
+
+    card.querySelector('.btn-check').addEventListener('click', () => openModal(lib));
+    grid.appendChild(card);
+  });
+}
+
+function esc(s) {
+  if (!s) return '';
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ---- 図書館検索 ----
+function searchByGeocode(lat, lng) {
+  setStatus('近くの図書館を検索中...');
+  const url = `https://api.calil.jp/library?appkey=${APPKEY}&geocode=${lng},${lat}&format=json&limit=20`;
+  jsonp(url, (err, data) => {
+    if (err || !data) { setStatus('検索に失敗しました', true); return; }
+    setStatus('');
+    renderLibraries(Array.isArray(data) ? data : []);
+  });
+}
+
+function searchByAddress() {
+  const pref = document.getElementById('input-pref').value.trim();
+  const city = document.getElementById('input-city').value.trim();
+  if (!pref) { alert('都道府県を入力してください'); return; }
+
+  setStatus('図書館を検索中...');
+  document.getElementById('lib-grid').innerHTML = '';
+  document.getElementById('lib-count').style.display = 'none';
+
+  let url = `https://api.calil.jp/library?appkey=${APPKEY}&pref=${encodeURIComponent(pref)}&format=json&limit=30`;
+  if (city) url += `&city=${encodeURIComponent(city)}`;
+
+  jsonp(url, (err, data) => {
+    if (err || !data) { setStatus('検索に失敗しました', true); return; }
+    setStatus('');
+    renderLibraries(Array.isArray(data) ? data : []);
+  });
+}
+
+// ---- モーダル ----
+function openModal(lib) {
+  selectedLib = lib;
+  document.getElementById('modal-lib-name').textContent = lib.formal || lib.short || lib.systemname;
+  document.getElementById('input-isbn').value = '';
+  document.getElementById('check-result').innerHTML = '';
+  document.getElementById('modal').classList.add('show');
+  document.getElementById('input-isbn').focus();
+}
+
+function closeModal() {
+  if (pollingTimer) { clearTimeout(pollingTimer); pollingTimer = null; }
+  document.getElementById('modal').classList.remove('show');
+  selectedLib = null;
+}
+
+// ---- 蔵書確認 ----
+function checkBook() {
+  const isbn = document.getElementById('input-isbn').value.trim().replace(/-/g, '');
+  if (!isbn) { alert('ISBNを入力してください'); return; }
+  if (!selectedLib) return;
+
+  if (pollingTimer) { clearTimeout(pollingTimer); pollingTimer = null; }
+
+  const btn = document.getElementById('btn-check-isbn');
+  btn.disabled = true;
+  document.getElementById('check-result').innerHTML = '<div style="color:#718096;font-size:0.85rem;display:flex;align-items:center;gap:6px"><div class="spinner" style="border-color:#718096;border-top-color:transparent"></div> 検索中...</div>';
+
+  const systemid = selectedLib.systemid;
+  const url = `https://api.calil.jp/check?appkey=${APPKEY}&isbn=${isbn}&systemid=${encodeURIComponent(systemid)}&format=json`;
+
+  jsonp(url, (err, data) => {
+    if (err || !data) {
+      document.getElementById('check-result').innerHTML = '<div style="color:#c53030">取得に失敗しました</div>';
+      btn.disabled = false;
+      return;
+    }
+    handleCheckResponse(data, isbn, systemid, btn);
+  });
+}
+
+function handleCheckResponse(data, isbn, systemid, btn) {
+  if (data.continue === 1) {
+    pollingTimer = setTimeout(() => {
+      const url = `https://api.calil.jp/check?appkey=${APPKEY}&session=${encodeURIComponent(data.session)}&format=json`;
+      jsonp(url, (err, d) => {
+        if (err || !d) {
+          document.getElementById('check-result').innerHTML = '<div style="color:#c53030">取得に失敗しました</div>';
+          btn.disabled = false;
+          return;
+        }
+        handleCheckResponse(d, isbn, systemid, btn);
+      });
+    }, 2000);
+    return;
+  }
+
+  btn.disabled = false;
+  const books = data.books || {};
+  const isbnData = books[isbn] || {};
+  const sysData = isbnData[systemid];
+
+  if (!sysData) {
+    document.getElementById('check-result').innerHTML = '<div style="color:#718096">このISBNの情報が見つかりません</div>';
+    return;
+  }
+
+  const libkeys = sysData.libkey || {};
+  const entries = Object.entries(libkeys);
+
+  if (entries.length === 0) {
+    document.getElementById('check-result').innerHTML = '<div style="color:#718096">蔵書なし（この図書館には所蔵されていません）</div>';
+    return;
+  }
+
+  const html = entries.map(([name, status]) => {
+    const badgeClass = getBadgeClass(status);
+    return `<div class="result-row"><span>${esc(name)}</span><span class="badge ${badgeClass}">${esc(status)}</span></div>`;
+  }).join('');
+
+  const reserveHtml = sysData.reserveurl
+    ? `<div style="margin-top:10px"><a href="${esc(sysData.reserveurl)}" target="_blank" rel="noopener" style="color:#2b6cb0;font-size:0.82rem;">🔗 予約ページを開く</a></div>`
+    : '';
+
+  document.getElementById('check-result').innerHTML = html + reserveHtml;
+}
+
+function getBadgeClass(status) {
+  if (['貸出可', '蔵書あり', '館内のみ'].includes(status)) return 'badge-ok';
+  if (['貸出中', '予約中', '準備中'].includes(status)) return 'badge-mid';
+  if (['休館中', '蔵書なし'].includes(status)) return 'badge-ng';
+  return 'badge-grey';
+}
+
+// ---- イベント ----
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.tab;
+    document.getElementById('panel-geo').classList.toggle('hidden', tab !== 'geo');
+    document.getElementById('panel-addr').classList.toggle('hidden', tab !== 'addr');
+  });
+});
+
+document.getElementById('btn-geo').addEventListener('click', () => {
+  const btn = document.getElementById('btn-geo');
+  if (!navigator.geolocation) {
+    setStatus('このブラウザは位置情報に対応していません', true);
+    return;
+  }
+  btn.disabled = true;
+  setStatus('位置情報を取得中...');
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      btn.disabled = false;
+      searchByGeocode(pos.coords.latitude, pos.coords.longitude);
+    },
+    () => {
+      btn.disabled = false;
+      setStatus('位置情報の取得に失敗しました。許可を確認してください。', true);
+    }
+  );
+});
+
+document.getElementById('btn-addr').addEventListener('click', searchByAddress);
+
+document.getElementById('input-pref').addEventListener('keydown', e => { if (e.key === 'Enter') searchByAddress(); });
+document.getElementById('input-city').addEventListener('keydown', e => { if (e.key === 'Enter') searchByAddress(); });
+
+document.getElementById('btn-check-isbn').addEventListener('click', checkBook);
+document.getElementById('input-isbn').addEventListener('keydown', e => { if (e.key === 'Enter') checkBook(); });
+
+document.getElementById('btn-modal-close').addEventListener('click', closeModal);
+document.getElementById('modal').addEventListener('click', e => { if (e.target === document.getElementById('modal')) closeModal(); });
+</script>
+</body>
+</html>
